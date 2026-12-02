@@ -24,7 +24,9 @@
     video { transform: scaleX(-1); }
     .cam-badge { position: absolute; top: 10px; left: 10px; background: rgba(15,23,42,0.75); color: #fff; font-size: 11px; padding: 4px 8px; border-radius: 6px; z-index: 2; }
     .cam-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(15,23,42,0.88); color: #fff; padding: 16px; text-align: center; z-index: 3; }
-    .btn-native { background: #2563eb; color: #fff; padding: 13px 16px; border-radius: 12px; font-size: 14px; font-weight: 700; border: none; cursor: pointer; margin-top: 10px; width: 100%; display: block; text-align: center; }
+    .btn-live { background: #2563eb; color: #fff; padding: 12px 16px; border-radius: 10px; font-size: 14px; font-weight: 700; border: none; cursor: pointer; width: 100%; }
+    .btn-native { background: #0284c7; color: #fff; padding: 12px 16px; border-radius: 10px; font-size: 13px; font-weight: 700; border: none; cursor: pointer; margin-top: 8px; width: 100%; display: block; text-align: center; }
+    .btn-browser { background: #f1f5f9; color: #1e293b; border: 1.5px solid #cbd5e1; padding: 10px 12px; border-radius: 10px; font-size: 12px; font-weight: 600; cursor: pointer; margin-top: 8px; width: 100%; }
     .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
     button { border: none; border-radius: 12px; padding: 14px 10px; font-size: 14px; font-weight: 700; cursor: pointer; transition: 0.2s; }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -35,7 +37,7 @@
     .msg-ok { background: #dcfce7; color: #166534; display: block; }
     .msg-err { background: #fee2e2; color: #991b1b; display: block; }
     .msg-load { background: #dbeafe; color: #1e40af; display: block; }
-    .cam-note { font-size: 12px; color: #cbd5e1; margin-top: 6px; line-height: 1.4; }
+    .cam-note { font-size: 12px; color: #cbd5e1; margin-top: 8px; line-height: 1.4; }
   </style>
 </head>
 <body>
@@ -86,15 +88,19 @@
   <div class="camera-wrap">
     <video id="video" autoplay playsinline muted></video>
     <img id="previewImg" style="display:none;" alt="Selfi" />
-    <span class="cam-badge">🔴 JONLI SELFI</span>
+    <span class="cam-badge">🔴 JONLI KAMERA</span>
     <div id="camOverlay" class="cam-overlay">
-      <p style="font-size:14px; font-weight:700;">Selfi rasmga oling</p>
-      <p id="camErrorInfo" class="cam-note">Pastdagi ko‘k tugmani bosib telefon old kamerasidan rasmga tushing</p>
+      <button type="button" class="btn-live" onclick="startLiveCamera()">🎥 Jonli kamerani yoqish</button>
+      <p id="camErrorInfo" class="cam-note">Yuqoridagi tugmani bosib kameraga ruxsat bering</p>
     </div>
   </div>
 
-  <input type="file" id="nativeCamInput" accept="image/*" capture="user" style="display:none;" onchange="handleNativePhoto(event)" />
-  <label for="nativeCamInput" id="nativeCamBtn" class="btn-native">📸 Selfi olish (Telefon kamerasi)</label>
+  <!-- To'g'ridan-to'g'ri kamera ilovasini chaqirish (galereya rasmlari bloklanadi) -->
+  <input type="file" id="nativeCamInput" accept="image/jpeg,image/png" capture="user" style="display:none;" onchange="handleNativePhoto(event)" />
+  <label for="nativeCamInput" id="nativeCamBtn" class="btn-native">📸 Kamera orqali rasmga tushish</label>
+
+  <!-- Agar Telegram ichki brauzeri kamerani bloklasa, Chrome'da ochish tugmasi -->
+  <button type="button" id="browserBtn" class="btn-browser" onclick="openInBrowser()">🌐 Kamera ochilmasa — Brauzerda ochish</button>
 
   <canvas id="canvas" style="display:none;"></canvas>
 
@@ -113,6 +119,11 @@
   let userLat = null, userLng = null, currentDistance = null;
   let cameraReady = false, fallbackPhotoBase64 = null;
 
+  // Agar brauzerda ochilgan bo'lsa, Chrome tugmasini yashiramiz
+  if (!tg || !tg.initDataUnsafe || !tg.initDataUnsafe.user) {
+    document.getElementById('browserBtn').style.display = 'none';
+  }
+
   const branchSelect = document.getElementById('branchSelect');
   BRANCHES.forEach((b, idx) => {
     const opt = document.createElement('option');
@@ -122,40 +133,46 @@
   });
   branchSelect.addEventListener('change', checkGeofence);
 
-  function withTimeout(promise, ms) {
-    return Promise.race([
-      promise,
-      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))
-    ]);
-  }
-
-  async function tryLiveStream() {
+  async function startLiveCamera() {
+    const info = document.getElementById('camErrorInfo');
+    info.textContent = "Kamera so‘ralmoqda...";
     try {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
-      const stream = await withTimeout(
-        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false }),
-        3000
-      );
-      if (cameraReady) {
-        stream.getTracks().forEach(t => t.stop());
-        return;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error("Ichki brauzer qo‘llab-quvvatlamaydi");
+      }
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+      } catch (e1) {
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
       }
       const video = document.getElementById('video');
       video.srcObject = stream;
-      await withTimeout(video.play(), 2000);
+      await video.play();
       document.getElementById('camOverlay').style.display = 'none';
       document.getElementById('previewImg').style.display = 'none';
       video.style.display = 'block';
+      fallbackPhotoBase64 = null;
       cameraReady = true;
       checkGeofence();
-    } catch (e) {
-      // Ichki brauzer bloklasa ham qotib qolmaydi, ko'k tugma tayyor turadi
+    } catch (err) {
+      info.textContent = "Telegram ichki brauzeri kamerani blokladi. Pastdagi «🌐 Brauzerda ochish» tugmasini bosing.";
     }
   }
 
   function handleNativePhoto(event) {
     const file = event.target.files[0];
     if (!file) return;
+
+    // Galereya va eski rasmlarni bloklash tekshiruvi (45 soniyadan eski rasm o'tmaydi)
+    const ageMs = file.lastModified ? (Date.now() - file.lastModified) : 0;
+    const isScreenshot = /screenshot|screen/i.test(file.name);
+    if (isScreenshot || ageMs > 45000) {
+      showStatus("⛔ Galereyadan eski rasm yuklash taqiqlangan! Kameradan hozir rasmga tushing yoki «🌐 Brauzerda ochish» tugmasidan foydalaning.", "msg-err");
+      event.target.value = '';
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = function(e) {
       const img = new Image();
@@ -174,13 +191,29 @@
         preview.style.display = 'block';
         document.getElementById('video').style.display = 'none';
         document.getElementById('camOverlay').style.display = 'none';
-        document.getElementById('nativeCamBtn').textContent = '🔄 Qayta selfi olish';
+        document.getElementById('nativeCamBtn').textContent = '🔄 Qayta rasmga tushish';
+        document.getElementById('statusMsg').className = 'status-msg';
         cameraReady = true;
         checkGeofence();
       };
       img.src = e.target.result;
     };
     reader.readAsDataURL(file);
+  }
+
+  function openInBrowser() {
+    const url = new URL(window.location.href.split('?')[0]);
+    if (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) {
+      const u = tg.initDataUnsafe.user;
+      url.searchParams.set('uid', u.id || '');
+      url.searchParams.set('uname', u.username || '');
+      url.searchParams.set('ufname', `${u.first_name || ''} ${u.last_name || ''}`.trim());
+    }
+    if (tg && tg.openLink) {
+      tg.openLink(url.toString());
+    } else {
+      window.open(url.toString(), '_blank');
+    }
   }
 
   function calcDistance(lat1, lon1, lat2, lon2) {
@@ -273,9 +306,14 @@
     }
 
     let tgUserStr = "Aniqlanmadi";
+    const params = new URLSearchParams(window.location.search);
     if (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) {
       const u = tg.initDataUnsafe.user;
       tgUserStr = `${u.first_name || ''} ${u.last_name || ''} ${u.username ? '(@' + u.username + ')' : ''} [ID: ${u.id}]`.trim();
+    } else if (params.get('uid')) {
+      const fn = params.get('ufname') || '';
+      const un = params.get('uname') ? `(@${params.get('uname')})` : '';
+      tgUserStr = `${fn} ${un} [ID: ${params.get('uid')}]`.trim();
     }
 
     const payload = {
@@ -304,7 +342,6 @@
     }
   }
 
-  tryLiveStream();
   getLocation();
 </script>
 </body>
