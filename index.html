@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Hududiy Filiallar Davomat Tizimi</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: #f1f5f9; color: #0f172a; padding: 14px; padding-bottom: 30px; }
+    .card { background: #ffffff; border-radius: 16px; padding: 16px; margin-bottom: 12px; box-shadow: 0 2px 8px rgba(15,23,42,0.06); }
+    .header { background: linear-gradient(135deg, #1e3a8a, #2563eb); color: #fff; text-align: center; }
+    .header h1 { font-size: 16px; font-weight: 700; line-height: 1.35; }
+    .header p { font-size: 12px; opacity: 0.9; margin-top: 4px; }
+    label { display: block; font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 6px; }
+    select, input { width: 100%; padding: 11px 12px; border: 1.5px solid #cbd5e1; border-radius: 10px; font-size: 14px; background: #fff; margin-bottom: 12px; outline: none; }
+    select:focus, input:focus { border-color: #2563eb; }
+    .gps-box { padding: 12px; border-radius: 12px; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; }
+    .gps-wait { background: #fef3c7; color: #92400e; }
+    .gps-ok { background: #dcfce7; color: #166534; }
+    .gps-bad { background: #fee2e2; color: #991b1b; }
+    .camera-wrap { position: relative; width: 100%; border-radius: 12px; overflow: hidden; background: #0f172a; aspect-ratio: 4/3; }
+    video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+    .cam-badge { position: absolute; top: 10px; left: 10px; background: rgba(15,23,42,0.75); color: #fff; font-size: 11px; padding: 4px 8px; border-radius: 6px; }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+    button { border: none; border-radius: 12px; padding: 14px 10px; font-size: 14px; font-weight: 700; cursor: pointer; transition: 0.2s; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-in { background: #16a34a; color: #fff; }
+    .btn-out { background: #dc2626; color: #fff; }
+    .btn-refresh { background: #e2e8f0; color: #1e293b; padding: 6px 10px; font-size: 12px; border-radius: 8px; }
+    .status-msg { margin-top: 12px; padding: 12px; border-radius: 10px; font-size: 13px; font-weight: 600; text-align: center; display: none; }
+    .msg-ok { background: #dcfce7; color: #166534; display: block; }
+    .msg-err { background: #fee2e2; color: #991b1b; display: block; }
+    .msg-load { background: #dbeafe; color: #1e40af; display: block; }
+  </style>
+</head>
+<body>
+
+<script>
+  // === 1. SHU QATORGA GOOGLE APPS SCRIPT HAVOLASINI JOYLANG ===
+  const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwK408-Utb7BbvSaC887Zu4IWroc6Eo2IsY8pHf3Le2NoskX8X_rWmWWvKjAZQyfPF1hg/exec';
+
+  // === 2. 12 TA HUDUDIY FILIAL KOORDINATALARI (Keyinchalik aniq GPS bilan yangilanadi) ===
+  const MAX_RADIUS_METERS = 100; // Ruxsat etilgan radius (metr)
+  const BRANCHES = [
+    { name: "🧪 Test rejimi (Mening hozirgi joyim)", lat: 0, lng: 0, isTest: true },
+    { name: "Qoraqalpog‘iston Respublikasi filiali", lat: 42.4619, lng: 59.6166 },
+    { name: "Andijon viloyati filiali", lat: 40.7821, lng: 72.3442 },
+    { name: "Buxoro viloyati filiali", lat: 39.7747, lng: 64.4286 },
+    { name: "Farg‘ona viloyati filiali", lat: 40.3842, lng: 71.7843 },
+    { name: "Jizzax viloyati filiali", lat: 40.1158, lng: 67.8422 },
+    { name: "Xorazm viloyati filiali", lat: 41.5500, lng: 60.6333 },
+    { name: "Namangan viloyati filiali", lat: 40.9983, lng: 71.6726 },
+    { name: "Navoiy viloyati filiali", lat: 40.0844, lng: 65.3792 },
+    { name: "Qashqadaryo viloyati filiali", lat: 38.8606, lng: 65.7891 },
+    { name: "Samarqand viloyati filiali", lat: 39.6542, lng: 66.9597 },
+    { name: "Sirdaryo viloyati filiali", lat: 40.4897, lng: 68.7842 },
+    { name: "Surxondaryo viloyati filiali", lat: 37.2242, lng: 67.2783 }
+  ];
+</script>
+
+<div class="card header">
+  <h1>Biznes va tadbirkorlik oliy maktabi</h1>
+  <p>Hududiy filiallar elektron davomat tizimi (09:00 — 18:00)</p>
+</div>
+
+<div class="card">
+  <label for="branchSelect">Hududiy filialni tanlang:</label>
+  <select id="branchSelect"></select>
+
+  <label for="empName">Xodimning F.I.Sh. (to‘liq):</label>
+  <input type="text" id="empName" placeholder="Masalan: Karimov Sardor Alisherovich" />
+
+  <div id="gpsBox" class="gps-box gps-wait">
+    <span id="gpsText">📡 GPS lokatsiya aniqlanmoqda...</span>
+    <button type="button" class="btn-refresh" onclick="getLocation()">Yangilash</button>
+  </div>
+</div>
+
+<div class="card">
+  <label>Jonli selfi (galereyadan yuklash taqiqlangan):</label>
+  <div class="camera-wrap">
+    <video id="video" autoplay playsinline muted></video>
+    <span class="cam-badge">🔴 JONLI KAMERA</span>
+  </div>
+  <canvas id="canvas" style="display:none;"></canvas>
+
+  <div class="btn-row">
+    <button id="btnIn" class="btn-in" disabled onclick="submitAttendance('Keldi')">✅ ISHGA KELDIM</button>
+    <button id="btnOut" class="btn-out" disabled onclick="submitAttendance('Ketdi')">🚪 ISHDAN KETDIM</button>
+  </div>
+
+  <div id="statusMsg" class="status-msg"></div>
+</div>
+
+<script>
+  const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+  if (tg) { tg.ready(); tg.expand(); }
+
+  let userLat = null, userLng = null, currentDistance = null, cameraReady = false;
+
+  const branchSelect = document.getElementById('branchSelect');
+  BRANCHES.forEach((b, idx) => {
+    const opt = document.createElement('option');
+    opt.value = idx;
+    opt.textContent = b.name;
+    branchSelect.appendChild(opt);
+  });
+  branchSelect.addEventListener('change', checkGeofence);
+
+  // Old kamerani yoqish
+  async function startCamera() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+      document.getElementById('video').srcObject = stream;
+      cameraReady = true;
+      checkGeofence();
+    } catch (err) {
+      showStatus("❌ Kameraga ruxsat berilmadi. Telefon sozlamalaridan kamerani yoqing.", "msg-err");
+    }
+  }
+
+  // Ikki koordinata orasidagi masofani metrda hisoblash
+  function calcDistance(lat1, lon1, lat2, lon2) {
+    const R = 6371e3;
+    const p1 = lat1 * Math.PI / 180, p2 = lat2 * Math.PI / 180;
+    const dp = (lat2 - lat1) * Math.PI / 180, dl = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dp/2)**2 + Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)**2;
+    return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+  }
+
+  function getLocation() {
+    const gpsBox = document.getElementById('gpsBox');
+    const gpsText = document.getElementById('gpsText');
+    gpsBox.className = 'gps-box gps-wait';
+    gpsText.textContent = '📡 GPS aniqlanmoqda...';
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        userLat = Number(pos.coords.latitude.toFixed(6));
+        userLng = Number(pos.coords.longitude.toFixed(6));
+        checkGeofence();
+      },
+      (err) => {
+        gpsBox.className = 'gps-box gps-bad';
+        gpsText.textContent = '❌ GPS o‘chiq! Telefonda Geolokatsiyani yoqing.';
+        toggleButtons(false);
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+  }
+
+  function checkGeofence() {
+    if (userLat === null || userLng === null) return;
+    const branch = BRANCHES[branchSelect.value];
+    const gpsBox = document.getElementById('gpsBox');
+    const gpsText = document.getElementById('gpsText');
+
+    if (branch.isTest) {
+      currentDistance = 12;
+      gpsBox.className = 'gps-box gps-ok';
+      gpsText.textContent = `✅ Test hududi: ${currentDistance} m (${userLat}, ${userLng})`;
+      toggleButtons(cameraReady);
+      return;
+    }
+
+    currentDistance = calcDistance(userLat, userLng, branch.lat, branch.lng);
+    if (currentDistance <= MAX_RADIUS_METERS) {
+      gpsBox.className = 'gps-box gps-ok';
+      gpsText.textContent = `✅ Hududdasiz: binodan ${currentDistance} metr`;
+      toggleButtons(cameraReady);
+    } else {
+      gpsBox.className = 'gps-box gps-bad';
+      gpsText.textContent = `⛔ Hududdan tashqaridasiz: ${currentDistance} m (100m kerak)`;
+      toggleButtons(false);
+    }
+  }
+
+  function toggleButtons(enable) {
+    document.getElementById('btnIn').disabled = !enable;
+    document.getElementById('btnOut').disabled = !enable;
+  }
+
+  function showStatus(text, cls) {
+    const el = document.getElementById('statusMsg');
+    el.textContent = text;
+    el.className = 'status-msg ' + cls;
+  }
+
+  async function submitAttendance(action) {
+    const empName = document.getElementById('empName').value.trim();
+    if (empName.length < 5) {
+      showStatus("⚠️ Iltimos, F.I.Sh. ni to‘liq kiriting!", "msg-err");
+      return;
+    }
+
+    toggleButtons(false);
+    showStatus("⏳ Rasm va lokatsiya markaziy serverga yuborilmoqda...", "msg-load");
+
+    // Kameradan jonli kadr olish
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    canvas.width = 480;
+    canvas.height = 360;
+    const ctx = canvas.getContext('2d');
+    ctx.translate(canvas.width, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const photoBase64 = canvas.toDataURL('image/jpeg', 0.75);
+
+    let tgUserStr = "Aniqlanmadi";
+    if (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) {
+      const u = tg.initDataUnsafe.user;
+      tgUserStr = `${u.first_name || ''} ${u.last_name || ''} ${u.username ? '(@' + u.username + ')' : ''} [ID: ${u.id}]`.trim();
+    }
+
+    const payload = {
+      branch: BRANCHES[branchSelect.value].name,
+      employee: empName,
+      action: action,
+      distance: currentDistance,
+      lat: userLat,
+      lng: userLng,
+      photo: photoBase64,
+      tgUser: tgUserStr
+    };
+
+    try {
+      const res = await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify(payload) });
+      const result = await res.json();
+      if (result.status === 'ok') {
+        showStatus(`✅ Qayd etildi! Vaqt: ${result.time} (${result.result})`, "msg-ok");
+      } else {
+        showStatus("❌ Server xatosi: " + result.message, "msg-err");
+        toggleButtons(true);
+      }
+    } catch (e) {
+      showStatus("❌ Tarmoq xatosi. Internetni tekshirib qayta urining.", "msg-err");
+      toggleButtons(true);
+    }
+  }
+
+  startCamera();
+  getLocation();
+</script>
+</body>
+</html>
